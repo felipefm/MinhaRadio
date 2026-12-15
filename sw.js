@@ -1,13 +1,27 @@
-/* Service Worker — Rádio Player Online v3.8.3
+/* Service Worker — Rádio Player Online v3.9.0
    Caminhos relativos: funciona em qualquer subpasta / repositório. */
-// Ao subir a versão, atualize também o .about-version no index.html.
-const CACHE_NAME = 'radio-player-v3.8.3';
+// Ao subir a versão, atualize também o .about-version no index.html e o
+// título do README.md.
+const CACHE_NAME = 'radio-player-v3.9.0';
 
 const ASSETS = [
     './',
     './index.html',
     './style.css',
-    './app.js',
+    './js/core.js',
+    './js/favorites.js',
+    './js/search.js',
+    './js/player.js',
+    './js/carmode.js',
+    './js/mediasession.js',
+    './js/extras.js',
+    './js/library-queue.js',
+    './js/library-screen.js',
+    './js/library-settings.js',
+    './js/stats.js',
+    './js/settings.js',
+    './js/events.js',
+    './js/main.js',
     './radioData.js',
     './jellyfin.js',
     './wakeLock.js',
@@ -58,7 +72,7 @@ self.addEventListener('fetch', (event) => {
     // App shell: rede primeiro (sempre pega a versão mais nova quando online);
     // o cache só entra como fallback para continuar funcionando offline.
     // `no-cache` força revalidar com o servidor: o host manda os arquivos com
-    // max-age de horas, e sem isso o navegador podia entregar um app.js velho
+    // max-age de horas, e sem isso o navegador podia entregar um js velho
     // junto de um index.html novo (botão novo na tela, mas sem o código dele).
     event.respondWith(
         fetch(req, { cache: 'no-cache' })
