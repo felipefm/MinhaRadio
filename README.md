@@ -1,4 +1,4 @@
-# Rádio Player Online 📻 — v3.7.0
+# Rádio Player Online 📻 — v3.9.0
 
 No silêncio que por vezes nos cerca, a busca por uma melodia, uma voz ou uma
 notícia se faz presente. Este projeto nasce como um humilde portal para esse
@@ -29,16 +29,43 @@ que o Service Worker não registra em `file://`.
 |---|---|
 | `index.html` | Estrutura e marcação de todas as seções. |
 | `style.css` | Estilos. Design tokens (espaçamento, raios, cores, sombras) em `:root`; tema escuro e cores de destaque sobrescrevem tokens em `body.dark-theme` / `body.title-color-*`. |
-| `app.js` | Tudo o mais: player (HLS.js + `<audio>`), Media Session, busca e filtros, favoritos e categorias, recentes, Modo Carro, sleep timer, modais in-app, tema, PWA. |
-| `jellyfin.js` | Cliente do Jellyfin (login, listagens, URLs de áudio e capa) — `window.Jellyfin`. Fila e telas da biblioteca ficam no `app.js`. |
+| `js/*.js` | O app em si, em partes (ver abaixo). |
+| `jellyfin.js` | Cliente do Jellyfin (login, listagens, URLs de áudio e capa) — `window.Jellyfin`. Fila e telas da biblioteca ficam em `js/library-*.js`. |
 | `radioData.js` | Estatísticas de uso — classe `RadioAnalytics`, isolada, grava em IndexedDB. `window.radioData`. |
-| `wakeLock.js` | Screen Wake Lock. Expõe `window.RadioWakeLock`; o `app.js` chama `request()`/`release()` ao tocar/parar. |
+| `wakeLock.js` | Screen Wake Lock. Expõe `window.RadioWakeLock`; o player (`js/player.js`) chama `request()`/`release()` ao tocar/parar. |
 | `screensaver.js` | Descanso de tela (barras estilo Winamp, capa, relógio) e o visualizador sincronizado experimental. `window.RadioScreensaver`. |
 | `presence.js` | Contador anônimo de ouvintes: manda o sinal enquanto toca e lê o painel do dono. `window.RadioPresence`. |
 | `sw.js` | Service Worker: cacheia o app shell (rede primeiro, cache como fallback offline); nunca cacheia áudio nem a API. Bump em `CACHE_NAME` a cada release. |
 | `manifest.json` | Metadados do PWA. |
 | `cloudflare-worker/nowplaying.js` | Worker opcional (deploy separado, fora do app shell) que lê o metadado ICY do stream pra mostrar capa/faixa na barra fixa e no Modo Carro. Ver seção abaixo. |
 | `cloudflare-worker/presence/` | Worker opcional do contador de ouvintes (Durable Object). Ver "Ouvintes". |
+
+### O app em `js/`
+
+Scripts comuns (sem módulos, sem build) que **compartilham o escopo global**:
+uma função ou variável de um arquivo é vista pelos outros. Por isso a ordem
+das tags `<script>` no `index.html` importa — `core.js` primeiro (refs do
+DOM e estado), `main.js` por último (chama `initApp()`). Nenhum arquivo roda
+código ao carregar além de declarações; tudo começa no `initApp()`. Ao
+criar ou renomear um arquivo, atualize o `index.html` **e** o `ASSETS` do
+`sw.js`.
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `core.js` | Refs do DOM, estado compartilhado, constantes (`LS`, URLs da API e dos Workers), utilidades, modais in-app, histórico de telas sobrepostas. |
+| `favorites.js` | Favoritos e categorias, renderização das listas de estações, arrastar-e-soltar. |
+| `search.js` | Busca na API Radio Browser, filtros, tela de busca. |
+| `player.js` | Player (HLS.js + `<audio>`), "tocando agora", sleep timer, volume. |
+| `carmode.js` | Modo Carro. |
+| `mediasession.js` | Media Session: notificação, tela de bloqueio, Bluetooth, botões do volante. |
+| `extras.js` | Descanso de tela (integração com `screensaver.js`) e ouvintes (`presence.js`). |
+| `library-queue.js` | Minha biblioteca: fila, buffer da próxima faixa, atalhos do Modo Carro, ❤. |
+| `library-screen.js` | Minha biblioteca: tela (navegação em pilha). |
+| `library-settings.js` | Minha biblioteca: conexão nas Configurações. |
+| `stats.js` | Recentes e estatísticas / Top. |
+| `settings.js` | Tema, cor de destaque, folha de configurações, PWA. |
+| `events.js` | `wireEvents()`: liga os botões e eventos às funções. |
+| `main.js` | `initApp()`. |
 
 ## Onde ficam os dados
 
@@ -114,7 +141,12 @@ o painel do carro:
   ao vivo não tem pausa de verdade), ⏭/⏮ trocam entre os presets do Modo Carro
   (as mais ouvidas por tempo), mesmo com o Modo Carro fechado.
 
-O Modo Carro pede tela cheia ao abrir e de novo a cada toque nele — o Android
+No Modo Carro, um seletor alterna **Rádios / Biblioteca**: com música da
+biblioteca tocando, a fila aparece no lugar das estações, com atalhos
+Aleatório, Favoritas (sorteia de novo ao acabar) e Mix desta.
+
+Em aparelhos de toque (no computador, não), o Modo Carro pede tela cheia ao
+abrir e de novo a cada toque nele — o Android
 sai da tela cheia ao alternar para outro app (GPS, por exemplo), e o navegador
 só permite voltar a ela a partir de um toque.
 
@@ -131,8 +163,8 @@ Icecast intercala dentro do áudio bruto — isso só dá pra ler no servidor.
    arquivo, publique).
 2. Ajuste `ALLOWED_ORIGINS` no topo do arquivo para o(s) domínio(s) reais do
    app antes de publicar.
-3. Copie a URL do Worker publicado e cole em `NOWPLAYING_WORKER_URL`, no topo
-   de `app.js`.
+3. Copie a URL do Worker publicado e cole em `NOWPLAYING_WORKER_URL`, no
+   `js/core.js`.
 
 Sem isso configurado (valor padrão: string vazia), o app funciona
 normalmente, só sem capa/faixa — nada quebra. Quando a estação não manda
@@ -259,7 +291,14 @@ relógio; o bloco de informações muda de lugar a cada 20 s pra não marcar a
 tela. Toque na tela (ou "voltar") pra sair. Mantém a tela ligada enquanto
 aberto.
 
-O modo é escolhido sozinho pelo que está tocando:
+Há dois estilos, escolhidos em Configurações → Descanso de tela:
+
+- **Barras (Winamp)** — o descrito acima.
+- **Suave (relógio)** — relógio grande, data, capa e o que toca, sobre um
+  fundo calmo nas cores da capa. Não segue a música (não baixa nem analisa
+  nada) e desenha a 15 quadros/s — bom pra deixar ligado no trabalho.
+
+No estilo Barras, o modo é escolhido sozinho pelo que está tocando:
 
 - **Música da biblioteca → sincronizado.** O arquivo da faixa é decodificado
   à parte (`OfflineAudioContext`) e o espectro (FFT de 2048 pontos, 32 faixas
@@ -275,8 +314,8 @@ O modo é escolhido sozinho pelo que está tocando:
 
 **Estilos:** ficam em `STYLES`, no `screensaver.js`. Cada estilo é uma função
 `draw` que recebe os níveis já suavizados (barras e picos, 0 a 1), a onda (só
-no sincronizado) e a cor de destaque. Hoje há um, "Barras (Winamp)"; um
-estilo novo aparece sozinho em Configurações → Descanso de tela.
+no sincronizado) e a cor de destaque. Um estilo novo aparece sozinho em
+Configurações → Descanso de tela.
 
 ## Ouvintes (quem está usando o player)
 
@@ -309,7 +348,7 @@ npx wrangler login
 npx wrangler deploy
 npx wrangler secret put READ_TOKEN   # invente uma chave longa
 ```
-Depois: cole a URL do Worker em `PRESENCE_WORKER_URL` no topo do `app.js`,
+Depois: cole a URL do Worker em `PRESENCE_WORKER_URL` no `js/core.js`,
 publique, e no app vá em ⚙️ → 👥 Ouvintes → "Tenho a chave do painel". Com a
 URL em branco, o app não manda nada e a seção diz que não está configurado.
 Usa Durable Object com SQLite, disponível no plano gratuito. Tudo fica no

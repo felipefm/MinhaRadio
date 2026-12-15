@@ -360,7 +360,7 @@
                 <details class="setting setting--about">
                     <summary>Sobre o projeto</summary>
                     <div class="about-content">
-                        <h3>📻 Rádio Player Online <span class="about-version">v3.8.3</span></h3>
+                        <h3>📻 Rádio Player Online <span class="about-version">v3.9.0</span></h3>
                         <p>Um player de rádio web para descobrir, tocar e organizar estações de rádio de todo o mundo. Funciona offline como app instalável (PWA).</p>
                         <h4>Recursos</h4>
                         <ul>
@@ -396,7 +396,22 @@
     <script src="screensaver.js" defer></script>
     <script src="presence.js" defer></script>
     <script src="jellyfin.js" defer></script>
-    <script src="app.js" defer></script>
+    <!-- O app, em partes que compartilham o escopo global: a ordem importa
+         (core primeiro, main por último). Ao mexer aqui, atualize o ASSETS do sw.js. -->
+    <script src="js/core.js" defer></script>
+    <script src="js/favorites.js" defer></script>
+    <script src="js/search.js" defer></script>
+    <script src="js/player.js" defer></script>
+    <script src="js/carmode.js" defer></script>
+    <script src="js/mediasession.js" defer></script>
+    <script src="js/extras.js" defer></script>
+    <script src="js/library-queue.js" defer></script>
+    <script src="js/library-screen.js" defer></script>
+    <script src="js/library-settings.js" defer></script>
+    <script src="js/stats.js" defer></script>
+    <script src="js/settings.js" defer></script>
+    <script src="js/events.js" defer></script>
+    <script src="js/main.js" defer></script>
     <!-- Cloudflare Web Analytics (visitas por dia, país, aparelho; sem cookies). Ver README, "Ouvintes". -->
     <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "9ca747010def40af9ac08312f7843250"}'></script>
 </body>
