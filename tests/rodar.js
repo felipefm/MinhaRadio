@@ -17,12 +17,13 @@ const BROWSERS = [
     "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
     "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
     "C:/Program Files/Google/Chrome/Application/chrome.exe",
-    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome", // GitHub Actions
     "/usr/bin/chromium"
 ];
 
 const OPEN = process.argv.includes("--abrir");
 const PARTES = OPEN ? 1 : 3;
+const FLAGS = ["--headless=new", "--disable-gpu", "--no-first-run", "--window-size=900,900", "--autoplay-policy=no-user-gesture-required"].concat(process.env.CI ? ["--no-sandbox"] : []);
 const children = [];
 const profiles = [];
 const received = {}; // parte -> resultados
@@ -102,7 +103,7 @@ server.listen(OPEN ? 8123 : 0, "127.0.0.1", () => {
         const profile = fs.mkdtempSync(path.join(os.tmpdir(), "radio-testes-"));
         profiles.push(profile);
         const url = `${page}?parte=${p}&de=${PARTES}`;
-        children.push(spawn(exe, ["--headless=new", "--disable-gpu", "--no-first-run", "--window-size=900,900", "--user-data-dir=" + profile, url], { stdio: "ignore" }));
+        children.push(spawn(exe, [...FLAGS, "--user-data-dir=" + profile, url], { stdio: "ignore" }));
     }
     setTimeout(() => {
         console.error("Os testes não terminaram em 1 minuto.");

@@ -35,6 +35,7 @@ que o Service Worker não registra em `file://`.
 | `wakeLock.js` | Screen Wake Lock. Expõe `window.RadioWakeLock`; o player (`js/player.js`) chama `request()`/`release()` ao tocar/parar. |
 | `screensaver.js` | Descanso de tela (barras estilo Winamp, capa, relógio) e o visualizador sincronizado experimental. `window.RadioScreensaver`. |
 | `presence.js` | Contador anônimo de ouvintes: manda o sinal enquanto toca e lê o painel do dono. `window.RadioPresence`. |
+| `lib/` | hls.js (toca rádios `.m3u8`), código de terceiros guardado aqui. Não editar: ver "Atualização do hls.js". |
 | `sw.js` | Service Worker: cacheia o app shell (rede primeiro, cache como fallback offline); nunca cacheia áudio nem a API. Bump em `CACHE_NAME` a cada release. |
 | `manifest.json` | Metadados do PWA. |
 | `cloudflare-worker/nowplaying.js` | Worker opcional (deploy separado, fora do app shell) que lê o metadado ICY do stream pra mostrar capa/faixa na barra fixa e no Modo Carro. Ver seção abaixo. |
@@ -74,6 +75,20 @@ criar ou renomear um arquivo, atualize o `index.html` **e** o `ASSETS` do
 não instala nada. Para ver no navegador: `node tests/rodar.js --abrir`. Rode
 antes de publicar. Um bug corrigido ganha um teste em `tests/testes.js`. A pasta
 não faz parte do app (não vai pro cache do `sw.js`).
+
+## Atualização do hls.js
+
+O hls.js fica em `lib/` e só é carregado quando toca a primeira rádio HLS. Todo
+dia 5, o GitHub (`.github/workflows/atualizar-hls.yml`) procura uma versão 1.x
+lançada há pelo menos 14 dias, confere a assinatura do pacote, sobe a versão
+do app, roda os testes e, se passarem, abre um pull request: é só dar Merge
+pra publicar. Se falharem, nada muda e o GitHub avisa por e-mail.
+
+- Precisa estar ligado em Settings → Actions → General: "Allow GitHub Actions
+  to create and approve pull requests".
+- Depois de 60 dias sem mudanças no repositório, o GitHub pausa a tarefa e
+  avisa por e-mail; reative na aba Actions.
+- À mão: `node ferramentas/atualizar-hls.js` e depois `node tests/rodar.js`.
 
 ## Onde ficam os dados
 

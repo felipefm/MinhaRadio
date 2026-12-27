@@ -90,6 +90,26 @@ function streamCandidates(station) {
     return out;
 }
 
+// hls.js (rádios .m3u8): ~600 KB, então só é carregado na primeira que tocar.
+let hlsLoading = null;
+function loadHls() {
+    if (window.Hls) return Promise.resolve();
+    if (!hlsLoading) {
+        hlsLoading = new Promise((resolve, reject) => {
+            const s = document.createElement("script");
+            s.src = "lib/hls.min.js";
+            s.onload = resolve;
+            s.onerror = () => {
+                s.remove();
+                hlsLoading = null; // a próxima tentativa carrega de novo
+                reject(new Error("hls.js não carregou"));
+            };
+            document.head.appendChild(s);
+        });
+    }
+    return hlsLoading;
+}
+
 // `retrying`: chamada da reconexão automática — não conta como clique e, se
 // falhar, agenda outra tentativa em vez de desistir.
 function playStream(station, { retrying = false } = {}) {
@@ -205,8 +225,9 @@ function playStream(station, { retrying = false } = {}) {
             }
         }
 
-        if (url.includes(".m3u8")) {
-            if (window.Hls && Hls.isSupported()) {
+        const startHls = () => {
+            if (token !== playToken || failed) return; // parou ou trocou enquanto carregava
+            if (Hls.isSupported()) {
                 currentHls = new Hls();
                 currentHls.loadSource(url);
                 currentHls.attachMedia(audioPlayer);
@@ -222,6 +243,10 @@ function playStream(station, { retrying = false } = {}) {
                 showToast("Este navegador não suporta esta rádio (HLS).", 4000);
                 stopStream();
             }
+        };
+
+        if (url.includes(".m3u8")) {
+            loadHls().then(startHls).catch(fail);
         } else {
             audioPlayer.src = url;
             audioPlayer.load();

@@ -523,6 +523,83 @@ test("Top: tirar todas esconde o ✎", async () => {
     await until(() => a.top().length === 1 && a.$("topEditButton").textContent === "✎", "voltar normal");
 });
 
+// ===================== HLS (com o lib/hls.min.js de verdade) =====================
+// Transmissão de exemplo feita aqui: 3 pedaços de ~4 s de AAC em silêncio.
+function sampleHls() {
+    const silence = [0x21, 0x00, 0x49, 0x90, 0x02, 0x19, 0x00, 0x23, 0x80];
+    const len = 7 + silence.length;
+    const frame = [0xff, 0xf1, 0x50, 0x80 | (len >> 11), (len >> 3) & 0xff, ((len & 7) << 5) | 0x1f, 0xfc, ...silence];
+    const FRAMES = 172;
+    const bytes = new Uint8Array(FRAMES * len);
+    for (let i = 0; i < FRAMES; i++) bytes.set(frame, i * len);
+    const dur = ((FRAMES * 1024) / 44100).toFixed(3);
+    let list = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n";
+    for (let i = 0; i < 3; i++) list += `#EXTINF:${dur},\n${URL.createObjectURL(new Blob([bytes], { type: "audio/aac" }))}\n`;
+    return URL.createObjectURL(new Blob([list + "#EXT-X-ENDLIST\n"], { type: "application/vnd.apple.mpegurl" })) + "#radio.m3u8";
+}
+test("hls.js de verdade: baixa, converte e toca uma transmissão", async () => {
+    await new Promise((yes, no) => {
+        const s = document.createElement("script");
+        s.src = "/lib/hls.min.js";
+        s.onload = yes;
+        s.onerror = () => no(new Error("lib/hls.min.js não carregou"));
+        document.head.appendChild(s);
+    });
+    eq(Hls.version, (await (await fetch("/lib/hls.json")).json()).version, "versão");
+    ok(Hls.isSupported(), "navegador sem suporte");
+    const audio = document.createElement("audio");
+    audio.muted = true;
+    document.body.appendChild(audio);
+    const hls = new Hls();
+    let fatal = "";
+    hls.on(Hls.Events.ERROR, (e, d) => d.fatal && (fatal = d.details));
+    hls.loadSource(sampleHls());
+    hls.attachMedia(audio);
+    await new Promise((r) => hls.on(Hls.Events.MANIFEST_PARSED, r));
+    audio.play().catch((e) => (fatal = e.message));
+    await until(() => fatal || audio.currentTime > 0.5, "o áudio andar", 8000);
+    eq(fatal, "", "erro");
+    ok(audio.duration > 11 && audio.duration < 13, "duração " + audio.duration);
+    hls.destroy();
+    audio.remove();
+});
+const hlsScripts = (a) => a.all('script[src*="hls.min.js"]').length;
+test("rádio HLS: carrega o hls.js só na hora de tocar", async () => {
+    const a = await app();
+    await a.play(R(1));
+    eq([hlsScripts(a), !!a.w.Hls], [0, false], "carregou sem precisar");
+    await a.play(R(2, { url_resolved: sampleHls() }));
+    ok(a.g("!!currentHls"), "não usou o hls.js");
+    await a.play(R(3));
+    ok(!a.g("currentHls"), "hls.js ficou ligado");
+    await a.play(R(4, { url_resolved: sampleHls() }));
+    eq(hlsScripts(a), 1, "scripts");
+});
+test("rádio HLS: parar enquanto o hls.js carrega não toca depois", async () => {
+    const a = await app();
+    a.w.__st = R(1, { url_resolved: sampleHls() });
+    a.g("playStream(__st)");
+    a.$("stopButton").click();
+    await until(() => a.w.Hls, "carregar");
+    await wait(80);
+    eq([a.state(), a.T.plays.length, a.g("!!currentHls")], ["idle", 0, false]);
+});
+test("rádio HLS: hls.js não carregou avisa, e a próxima tentativa funciona", async () => {
+    const a = await app();
+    const head = a.w.document.head;
+    head.appendChild = (s) => {
+        delete head.appendChild;
+        s.src = "/nao-existe.js";
+        return head.appendChild(s);
+    };
+    const st = R(1, { url_resolved: sampleHls() });
+    a.w.__st = st;
+    a.g("playStream(__st)");
+    await until(() => a.toast().includes("Não foi possível tocar"), "aviso");
+    eq(a.state(), "idle");
+    await a.play(st);
+});
+
 async function icy(bytes) {
     const { default: worker } = await import("/cloudflare-worker/nowplaying.js");
     const n = Math.ceil(bytes.length / 16);
