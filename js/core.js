@@ -41,6 +41,7 @@ const recentsList = $("recentsList");
 const clearRecentsButton = $("clearRecentsButton");
 
 const topRadiosButtons = $("topRadiosButtons");
+const topEditButton = $("topEditButton");
 const clicksTab = $("clicksTab");
 const timeTab = $("timeTab");
 const analyticsResults = $("analyticsResults");
@@ -69,6 +70,7 @@ const sleepStatus = $("sleepStatus");
 
 const toastNotification = $("toastNotification");
 const toastMessage = $("toastMessage");
+const toastAction = $("toastAction");
 const modalRoot = $("modalRoot");
 
 const carModeButton = $("carModeButton");
@@ -169,6 +171,8 @@ let isMuted = false;
 let deferredPrompt = null;
 let searchAbort = null;
 let currentAnalyticsTab = "clicks";
+let topRadios = []; // as que estão no "Top mais ouvidas"
+let topEditing = false; // ✎ ligado: tocar numa rádio tira ela da lista
 let dragData = null;
 
 let sleepState = { deadline: 0, tickId: 0, fadeId: 0, minutes: 0 };
@@ -205,9 +209,21 @@ let seekDragging = false;
 // Utilidades
 // ============================================================
 let toastTimer;
-function showToast(message, ms = 3000) {
+// `action` (opcional): { label, onClick } — um botão dentro do aviso.
+function showToast(message, ms = 3000, action = null) {
     if (!toastNotification || !toastMessage) return;
     toastMessage.textContent = message;
+    toastNotification.classList.toggle("toast--action", !!action);
+    toastAction.hidden = !action;
+    toastAction.textContent = action ? action.label : "";
+    toastAction.onclick = action
+        ? (e) => {
+              e.stopPropagation();
+              clearTimeout(toastTimer);
+              toastNotification.classList.remove("show");
+              action.onClick();
+          }
+        : null;
     toastNotification.classList.add("show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastNotification.classList.remove("show"), ms);

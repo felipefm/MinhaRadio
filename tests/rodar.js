@@ -1,7 +1,8 @@
 /* Roda os testes: node tests/rodar.js
    Sobe um servidor local, abre o app de verdade no Edge/Chrome invisível
    (áudio e rede simulados por simulador.js) e mostra o resultado aqui.
-   Sem dependências. Para ver no navegador: node tests/rodar.js --abrir */
+   Os testes são divididos entre PARTES navegadores ao mesmo tempo, cada um com
+   seu próprio perfil (um não vê os dados do outro). Sem dependências. Para ver no navegador: node tests/rodar.js --abrir */
 "use strict";
 const http = require("http");
 const fs = require("fs");
@@ -20,16 +21,21 @@ const BROWSERS = [
     "/usr/bin/chromium"
 ];
 
-let child = null;
-let profile = "";
+const OPEN = process.argv.includes("--abrir");
+const PARTES = OPEN ? 1 : 3;
+const children = [];
+const profiles = [];
+const received = {}; // parte -> resultados
 
 function finish(code) {
-    if (child) child.kill();
+    children.forEach((c) => c.kill());
     server.close();
     setTimeout(() => {
-        try {
-            if (profile) fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-        } catch (_) {}
+        profiles.forEach((p) => {
+            try {
+                fs.rmSync(p, { recursive: true, force: true, maxRetries: 5 });
+            } catch (_) {}
+        });
         process.exit(code);
     }, 800);
 }
@@ -49,11 +55,18 @@ const server = http.createServer((req, res) => {
         req.on("data", (c) => (body += c));
         req.on("end", () => {
             res.end();
-            const results = JSON.parse(body);
+            received[url.searchParams.get("parte")] = JSON.parse(body);
+            if (Object.keys(received).length < PARTES) return;
+            const results = Object.values(received)
+                .flat()
+                .sort((a, b) => a.i - b.i);
             results.forEach((r) => console.log(`${r.ok ? "  ok   " : " FALHOU"} ${r.name}${r.ok ? "" : "\n          " + r.error}`));
             const bad = results.filter((r) => !r.ok).length;
             console.log(`\n${results.length - bad} passaram, ${bad} falharam (de ${results.length}).`);
-            if (!process.argv.includes("--abrir")) finish(bad ? 1 : 0);
+            if (!results.length || results.some((r, i) => r.i !== i)) {
+                console.error("Faltaram testes no resultado.");
+                finish(2);
+            } else if (!OPEN) finish(bad ? 1 : 0);
         });
         return;
     }
@@ -73,9 +86,9 @@ const server = http.createServer((req, res) => {
     fs.createReadStream(file).pipe(res);
 });
 
-server.listen(process.argv.includes("--abrir") ? 8123 : 0, "127.0.0.1", () => {
+server.listen(OPEN ? 8123 : 0, "127.0.0.1", () => {
     const page = `http://127.0.0.1:${server.address().port}/tests/testes.html`;
-    if (process.argv.includes("--abrir")) {
+    if (OPEN) {
         console.log("Abra no navegador: " + page);
         return;
     }
@@ -85,10 +98,14 @@ server.listen(process.argv.includes("--abrir") ? 8123 : 0, "127.0.0.1", () => {
         finish(2);
         return;
     }
-    profile = fs.mkdtempSync(path.join(os.tmpdir(), "radio-testes-"));
-    child = spawn(exe, ["--headless=new", "--disable-gpu", "--no-first-run", "--window-size=900,900", "--user-data-dir=" + profile, page], { stdio: "ignore" });
+    for (let p = 0; p < PARTES; p++) {
+        const profile = fs.mkdtempSync(path.join(os.tmpdir(), "radio-testes-"));
+        profiles.push(profile);
+        const url = `${page}?parte=${p}&de=${PARTES}`;
+        children.push(spawn(exe, ["--headless=new", "--disable-gpu", "--no-first-run", "--window-size=900,900", "--user-data-dir=" + profile, url], { stdio: "ignore" }));
+    }
     setTimeout(() => {
-        console.error("Os testes não terminaram em 2 minutos.");
+        console.error("Os testes não terminaram em 1 minuto.");
         finish(2);
-    }, 120000).unref();
+    }, 60000).unref();
 });

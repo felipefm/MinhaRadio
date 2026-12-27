@@ -435,6 +435,94 @@ test("bug 6: áudio bloqueado pelo navegador deixa o ▶ utilizável", async () 
     a.$("playButton").click();
     await until(() => a.state() === "playing", "tocar");
 });
+// ===================== Tirar do Top =====================
+async function withTop(count) {
+    const a = await app();
+    for (let n = 1; n <= count; n++)
+        await a.w.radioData.saveStationData({ stationId: "r" + n, name: "Rádio " + n, url: `https://r${n}/a`, clicks: 1, totalTime: 10000 - n });
+    await a.g("updateTopRadios()");
+    a.top = () => a.all(".top-radio-btn").map((b) => b.dataset.stationuuid);
+    return a;
+}
+test("Top: ✎ tira a rádio, a próxima sobe e Desfazer devolve", async () => {
+    const a = await withTop(9);
+    eq(a.top().length, 8);
+    a.$("topEditButton").click();
+    a.all(".top-radio-btn")[1].click();
+    await until(() => !a.top().includes("r2"), "sair");
+    ok(a.top().includes("r9"), "a 9ª não subiu");
+    eq(a.T.plays, [], "tocou ao editar");
+    eq(a.g("carPresets.some(p => p.stationuuid === 'r2')"), false, "preset do carro");
+    a.$("toastAction").click();
+    await until(() => a.top()[1] === "r2", "desfazer");
+    a.$("topEditButton").click();
+    a.all(".top-radio-btn")[0].click();
+    await until(() => a.state() === "playing", "tocar fora da edição");
+});
+test("Top: ocultada continua nas estatísticas e após reabrir", async () => {
+    let a = await withTop(2);
+    await a.g("hideFromTop('r1', 'Rádio 1')");
+    a = await app({ keep: true });
+    await a.g("updateTopRadios()");
+    eq(names(a, ".top-radio-btn"), ["1. Rádio 2"]);
+    await a.g("showAnalytics('time')");
+    eq(names(a, ".analytics-station-name"), ["Rádio 1", "Rádio 2"]);
+});
+test("Top: rádio que falha oferece 'Tirar do Top'; fora do Top, não", async () => {
+    const a = await withTop(2);
+    a.T.audio["https://r1/a"] = a.T.audio["https://r5/a"] = "fail";
+    a.all(".top-radio-btn")[0].click();
+    await until(() => a.toast().includes("Não foi possível tocar"), "aviso");
+    eq(a.$("toastAction").textContent, "Tirar do Top");
+    a.$("toastAction").click();
+    await until(() => a.top().join() === "r2", "sair");
+    a.w.__st = R(5);
+    a.g("playStream(__st)");
+    await until(() => a.toast().includes("Rádio 5"), "aviso 2");
+    eq(a.$("toastAction").hidden, true, "botão fora do Top");
+});
+test("Top: queda de conexão não oferece tirar uma rádio boa", async () => {
+    const a = await withTop(2);
+    a.T.speed = 100;
+    a.all(".top-radio-btn")[0].click();
+    await until(() => a.state() === "playing", "tocar");
+    a.T.audio["https://r1/a"] = "fail";
+    a.T.drop("error");
+    a.T.skew = 6 * 60000;
+    await until(() => a.state() === "idle", "desistir");
+    eq(a.$("toastAction").hidden, true, "botão");
+});
+test("Top: ocultada volta se for ouvida mais de 1 min depois", async () => {
+    const a = await withTop(2);
+    const listen = async (sec) => {
+        await a.play(R(1));
+        a.T.skew += sec * 1000;
+        a.$("stopButton").click();
+        await wait(40);
+        await a.g("updateTopRadios()");
+    };
+    await a.play(R(1));
+    a.T.skew += 100;
+    await a.g("hideFromTop('r1', 'Rádio 1')");
+    a.T.skew += 90000;
+    a.$("stopButton").click(); // sessão que já estava aberta não conta
+    await wait(40);
+    await a.g("updateTopRadios()");
+    eq(a.top(), ["r2"]);
+    await listen(30);
+    eq(a.top(), ["r2"], "30 s");
+    await listen(90);
+    eq(a.top(), ["r1", "r2"], "90 s");
+});
+test("Top: tirar todas esconde o ✎", async () => {
+    const a = await withTop(1);
+    a.$("topEditButton").click();
+    a.all(".top-radio-btn")[0].click();
+    await until(() => a.$("topEditButton").hidden, "esconder");
+    a.$("toastAction").click();
+    await until(() => a.top().length === 1 && a.$("topEditButton").textContent === "✎", "voltar normal");
+});
+
 async function icy(bytes) {
     const { default: worker } = await import("/cloudflare-worker/nowplaying.js");
     const n = Math.ceil(bytes.length / 16);
@@ -568,8 +656,12 @@ test("arquivo com fim (não ao vivo) termina normalmente", async () => {
 (async () => {
     const results = [];
     const realFetch = window.fetch.bind(window);
-    for (const [name, fn] of tests) {
-        const r = { name, ok: true };
+    const q = new URLSearchParams(location.search);
+    const part = Number(q.get("parte") || 0);
+    const of = Number(q.get("de") || 1);
+    for (const [i, [name, fn]] of tests.entries()) {
+        if (i % of !== part) continue;
+        const r = { i, name, ok: true };
         try {
             await fn();
         } catch (e) {
@@ -582,5 +674,5 @@ test("arquivo com fim (não ao vivo) termina normalmente", async () => {
         li.textContent = name + (r.ok ? "" : " — " + r.error);
         document.getElementById("out").appendChild(li);
     }
-    await realFetch("/__resultado__", { method: "POST", body: JSON.stringify(results) });
+    await realFetch("/__resultado__?parte=" + part, { method: "POST", body: JSON.stringify(results) });
 })();

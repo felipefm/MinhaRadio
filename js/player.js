@@ -323,7 +323,17 @@ function handlePlayError(station, error) {
     } else {
         msg += " Pode estar fora do ar ou sem conexão.";
     }
-    showToast(msg, 4500);
+    // Está no Top e não toca: oferece tirar dali. Sem internet, ou se já tocava
+    // e a conexão caiu, a culpa pode não ser da rádio — não oferece.
+    const broken = !retry && navigator.onLine && (!error || error.name !== "NotAllowedError");
+    if (broken && topRadios.some((r) => r.stationId === station.stationuuid)) {
+        showToast(`Não foi possível tocar "${station.name}".`, 9000, {
+            label: "Tirar do Top",
+            onClick: () => hideFromTop(station.stationuuid, station.name)
+        });
+    } else {
+        showToast(msg, 4500);
+    }
     stopStream();
     setPlayerState("idle");
 }

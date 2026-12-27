@@ -102,6 +102,11 @@ contador anônimo de ouvintes (Worker, dá pra desligar).
 **IndexedDB** — banco `radioAnalyticsDB`, store `analytics`: clicks e tempo de
 escuta por estação. Alimenta "Estatísticas" e "Top mais ouvidas".
 
+**Tirar uma rádio do Top:** pelo ✎ ao lado do título ou pelo botão "Tirar do
+Top" no aviso de uma rádio de lá que não tocou. Ela só é ocultada (`hiddenAt`
+no registro): sai também dos presets do Modo Carro, continua nas Estatísticas
+e volta sozinha se for ouvida por mais de 1 minuto numa nova sessão.
+
 O "Exportar favoritos" cobre só `radioFavorites`. O "Exportar dados" (em
 Estatísticas) cobre só o IndexedDB. Não há backup unificado.
 

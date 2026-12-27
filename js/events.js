@@ -275,6 +275,8 @@ function wireEvents() {
         setSleepTimer(min);
     });
 
+    topEditButton.addEventListener("click", () => setTopEditing(!topEditing));
+
     // Estatísticas
     clicksTab.addEventListener("click", () => showAnalytics("clicks"));
     timeTab.addEventListener("click", () => showAnalytics("time"));
