@@ -53,7 +53,7 @@
     --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
 
     --player-h: 66px;
-    /* --player-live: altura real do player, medida pelo app.js */
+    /* --player-live: altura real do player, medida por js/mediasession.js */
     --player-space: var(--player-live, calc(var(--player-h) + env(safe-area-inset-bottom)));
     --maxw: 720px;
     --tap: 44px;
@@ -1165,7 +1165,7 @@ select.input { cursor: pointer; -webkit-appearance: auto; appearance: auto; }
 .station-favicon-ph.is-number { font-size: var(--fs-sm); font-weight: 700; color: var(--text-muted); }
 
 /* Barra de tempo arrastável (player e Modo Carro). O preenchimento vem
-   de --seek-pct, que o app.js atualiza. */
+   de --seek-pct, que o js/mediasession.js atualiza. */
 .seek {
     -webkit-appearance: none;
     appearance: none;

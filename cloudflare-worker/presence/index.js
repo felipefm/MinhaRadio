@@ -20,7 +20,7 @@
      npx wrangler login
      npx wrangler deploy
      npx wrangler secret put READ_TOKEN     (invente uma chave longa)
-   Depois cole a URL do Worker em PRESENCE_WORKER_URL no topo do app.js.
+   Depois cole a URL do Worker em PRESENCE_WORKER_URL no js/core.js.
    ============================================================ */
 
 const ALLOWED_ORIGINS = ["https://radio.felipefm.com", "http://localhost:8098", "http://127.0.0.1:8098"];

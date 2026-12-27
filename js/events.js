@@ -109,7 +109,7 @@ function wireEvents() {
         reader.onload = async () => {
             try {
                 const data = JSON.parse(reader.result);
-                if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Formato inválido.");
+                checkFavoritesFile(data); // antes de perguntar e de gravar
                 if (Object.keys(favorites).length) {
                     const ok = await confirmDialog("Isso substitui seus favoritos atuais. Continuar?", {
                         title: "Importar favoritos",
@@ -155,33 +155,9 @@ function wireEvents() {
 
     // Player
     playButton.addEventListener("click", () => {
-        if (!currentStation) {
-            showToast("Selecione uma rádio para tocar.");
-            return;
-        }
-        if (isTrack(currentStation)) {
-            toggleTrackPause();
-            return;
-        }
-        if (
-            currentStation.url_resolved.includes(".m3u8") &&
-            !currentHls &&
-            window.Hls &&
-            Hls.isSupported()
-        ) {
-            playStream(currentStation);
-            return;
-        }
-        audioPlayer
-            .play()
-            .then(() => {
-                setPlayerState("playing");
-                updatePlayButtons(true);
-                markPlayingItems();
-                if (window.radioData) window.radioData.startListeningSession(currentStation);
-                if (window.RadioWakeLock) window.RadioWakeLock.request();
-            })
-            .catch((err) => handlePlayError(currentStation, err));
+        if (isTrack(currentStation)) toggleTrackPause();
+        else if (currentStation || lastStation) playStream(currentStation || lastStation);
+        else showToast("Selecione uma rádio para tocar.");
     });
     stopButton.addEventListener("click", () => (isTrack(currentStation) ? queueStep(1) : stopStream()));
 
@@ -201,7 +177,7 @@ function wireEvents() {
         }
         const state = playerBar.dataset.state;
         if (state === "playing" || state === "loading") stopStream();
-        else if (currentStation) playStream(currentStation);
+        else if (currentStation || lastStation) playStream(currentStation || lastStation);
     });
     carPrevButton.addEventListener("click", () => (isTrack(currentStation) ? queuePrev() : carStep(-1)));
     carNextButton.addEventListener("click", () => (isTrack(currentStation) ? queueStep(1) : carStep(1)));
@@ -235,6 +211,7 @@ function wireEvents() {
     });
 
     audioPlayer.addEventListener("playing", () => {
+        clearTimeout(stallTimer);
         if (!currentStation) return;
         setPlayerState("playing");
         updatePlayButtons(true);
@@ -242,7 +219,9 @@ function wireEvents() {
         if (window.RadioWakeLock) window.RadioWakeLock.request();
     });
     audioPlayer.addEventListener("waiting", () => {
-        if (currentStation && playerBar.dataset.state === "playing") setPlayerState("loading");
+        if (!currentStation || playerBar.dataset.state !== "playing") return;
+        setPlayerState("loading");
+        watchStall();
     });
     // Pausa de faixa da biblioteca, venha de onde vier (botão, notificação,
     // fone desconectado). A pausa que o próprio stopStream faz ao trocar
@@ -254,9 +233,11 @@ function wireEvents() {
         if (window.RadioWakeLock) window.RadioWakeLock.release();
     });
     audioPlayer.addEventListener("timeupdate", updateTrackProgress);
-    audioPlayer.addEventListener("ended", () => (isTrack(currentStation) ? onTrackEnded() : stopStream()));
-    audioPlayer.addEventListener("error", () => {
-        if (currentStation && !currentHls && !streamSettling) handlePlayError(currentStation, new Error("audio"));
+    audioPlayer.addEventListener("ended", onAudioEnded);
+    audioPlayer.addEventListener("error", onAudioError);
+    window.addEventListener("online", reconnectNow);
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") reconnectNow();
     });
     audioPlayer.addEventListener("volumechange", () => {
         try {
@@ -360,7 +341,7 @@ function wireEvents() {
         if (e.code !== "Space") return;
         const tag = (document.activeElement && document.activeElement.tagName) || "";
         if (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(tag)) return;
-        if (!currentStation) return;
+        if (!currentStation && !lastStation) return;
         e.preventDefault();
         if (playerBar.dataset.state === "playing" && !isTrack(currentStation)) stopStream();
         else playButton.click();

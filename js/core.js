@@ -137,10 +137,10 @@ const LS = {
     screensaverStyle: "radioScreensaverStyle"
 };
 
+// Tentados em ordem. Lista oficial: https://all.api.radio-browser.info/json/servers
 const API_URLS = [
     "https://de1.api.radio-browser.info/json/stations/search",
     "https://fi1.api.radio-browser.info/json/stations/search",
-    "https://nl1.api.radio-browser.info/json/stations/search",
     "https://all.api.radio-browser.info/json/stations/search"
 ];
 

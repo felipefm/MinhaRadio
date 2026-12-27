@@ -57,7 +57,9 @@ function renderJellyfinSetting() {
                 danger: true
             });
             if (!ok) return;
+            if (isTrack(lastStation)) lastStation = null;
             if (isTrack(currentStation)) stopStream();
+            else updatePlayButtons(playerBar.dataset.state === "playing");
             queue = { items: [], index: -1 };
             cancelPrefetch();
             Object.keys(libHomeCache).forEach((k) => delete libHomeCache[k]);

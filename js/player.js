@@ -55,9 +55,11 @@ function updatePlayButtons(isPlaying) {
         refreshQueueStatus();
         return;
     }
-    playButton.disabled = !currentStation || isPlaying;
+    // Parado, o ▶ retoma a última rádio (ou faixa) tocada.
+    const resume = !currentStation && lastStation;
+    playButton.disabled = (!currentStation && !lastStation) || isPlaying;
     playButton.textContent = "▶";
-    playButton.setAttribute("aria-label", "Tocar");
+    playButton.setAttribute("aria-label", resume ? `Tocar de novo: ${lastStation.name}` : "Tocar");
     stopButton.disabled = !currentStation;
     stopButton.textContent = "■";
     stopButton.setAttribute("aria-label", "Parar");
@@ -88,12 +90,15 @@ function streamCandidates(station) {
     return out;
 }
 
-function playStream(station) {
+// `retrying`: chamada da reconexão automática — não conta como clique e, se
+// falhar, agenda outra tentativa em vez de desistir.
+function playStream(station, { retrying = false } = {}) {
     if (!station || !station.url_resolved) {
         showToast("URL da estação indisponível.");
         return;
     }
     stopStream(true);
+    if (!retrying) retry = null;
     currentStation = station;
     lastStation = station;
     // Faixas da biblioteca ficam fora das estatísticas, recentes e
@@ -103,18 +108,22 @@ function playStream(station) {
     else setStationMediaMetadata(station);
     const token = ++playToken;
     streamSettling = true;
-    if (!track && window.radioData) window.radioData.recordClick(station);
+    if (!track && !retrying && window.radioData) window.radioData.recordClick(station);
 
-    nowPlaying.textContent = `Carregando: ${station.name}…`;
+    nowPlaying.textContent = `${retrying ? "Reconectando" : "Carregando"}: ${station.name}…`;
     setMarqueeText(nowPlayingSub, playerSubtitle(station));
     setPlayerState("loading");
     updatePlayButtons(false);
 
     const candidates = streamCandidates(station);
 
+    let started = false;
     const onPlaying = () => {
-        if (token !== playToken || currentStation !== station) return;
+        if (token !== playToken || currentStation !== station || started) return;
+        started = true;
         streamSettling = false;
+        playingSince = Date.now();
+        streamIsLive = !isFinite(audioPlayer.duration);
         nowPlaying.textContent = station.name;
         setMarqueeText(nowPlayingSub, playerSubtitle(station));
         setPlayerState("playing");
@@ -134,40 +143,80 @@ function playStream(station) {
     const attempt = (i) => {
         if (token !== playToken) return;
         const url = candidates[i];
+        let failed = false;
+        let connectTimer = 0;
 
         const fail = (err) => {
-            if (token !== playToken) return;
+            if (token !== playToken || failed) return;
+            // Pausou a faixa antes de ela começar: não é erro. Fica pausada e
+            // termina de "começar" quando for retomada.
+            if (track && err && err.name === "AbortError" && audioPlayer.paused) {
+                clearTimeout(connectTimer);
+                streamSettling = false;
+                audioPlayer.addEventListener("playing", onPlaying, { once: true });
+                return;
+            }
+            failed = true;
+            clearTimeout(connectTimer);
             if (currentHls) {
                 try {
                     currentHls.destroy();
                 } catch (_) {}
                 currentHls = null;
             }
+            // HLS que já tocava e caiu.
+            if (started) {
+                connectionLost(station);
+                return;
+            }
             if (i + 1 < candidates.length) {
                 console.warn(
                     `Rádio "${station.name}": ${url} falhou (${err && err.message}); tentando alternativa.`
                 );
                 attempt(i + 1);
+            } else if (retrying) {
+                scheduleReconnect(station, err);
             } else {
                 streamSettling = false;
                 handlePlayError(station, err);
             }
         };
 
+        const begin = () =>
+            audioPlayer
+                .play()
+                .then(() => {
+                    clearTimeout(connectTimer);
+                    onPlaying();
+                })
+                .catch(fail);
+
+        if (retrying) {
+            connectTimer = setTimeout(() => !started && fail(new Error("sem resposta")), STALL_MS);
+            if (track && retry && retry.position) {
+                const position = retry.position;
+                audioPlayer.addEventListener(
+                    "loadedmetadata",
+                    () => {
+                        if (token === playToken) audioPlayer.currentTime = position;
+                    },
+                    { once: true }
+                );
+            }
+        }
+
         if (url.includes(".m3u8")) {
             if (window.Hls && Hls.isSupported()) {
                 currentHls = new Hls();
                 currentHls.loadSource(url);
                 currentHls.attachMedia(audioPlayer);
-                currentHls.on(Hls.Events.MANIFEST_PARSED, () => {
-                    audioPlayer.play().then(onPlaying).catch(fail);
-                });
+                currentHls.on(Hls.Events.MANIFEST_PARSED, begin);
                 currentHls.on(Hls.Events.ERROR, (evt, data) => {
                     if (data && data.fatal) fail(new Error(data.details || data.type || "HLS"));
                 });
             } else if (audioPlayer.canPlayType("application/vnd.apple.mpegurl")) {
                 audioPlayer.src = url;
-                audioPlayer.play().then(onPlaying).catch(fail);
+                begin();
             } else {
                 streamSettling = false;
                 showToast("Este navegador não suporta esta rádio (HLS).", 4000);
@@ -176,14 +225,89 @@ function playStream(station) {
         } else {
             audioPlayer.src = url;
             audioPlayer.load();
-            audioPlayer.play().then(onPlaying).catch(fail);
+            begin();
         }
     };
 
     attempt(0);
 }
 
+// ============================================================
+// Reconexão automática
+// Só pra quem já estava tocando e caiu (túnel, troca de Wi-Fi pra 4G…).
+// Rádio que nem começou continua avisando na hora que não tocou.
+// ============================================================
+const RECONNECT_DELAYS = [1000, 2000, 4000, 8000, 15000]; // depois repete a última
+const RECONNECT_LIMIT = 5 * 60000; // desiste depois disso
+const RECONNECT_STABLE = 30000; // tocou tudo isso: a próxima queda conta do zero
+const STALL_MS = 15000; // sem receber áudio por esse tempo = caiu
+
+let retry = null; // { attempt, since, position }
+let retryTimer = 0;
+let stallTimer = 0;
+let playingSince = 0; // 0 = a estação atual ainda não começou a tocar
+let streamIsLive = false;
+
+function connectionLost(station) {
+    const position = isTrack(station) ? audioPlayer.currentTime || 0 : 0;
+    if (!retry || Date.now() - playingSince > RECONNECT_STABLE) {
+        retry = { attempt: 0, since: Date.now(), position };
+    } else if (position) {
+        retry.position = position;
+    }
+    scheduleReconnect(station);
+}
+
+function scheduleReconnect(station, err) {
+    if (Date.now() - retry.since > RECONNECT_LIMIT) {
+        handlePlayError(station, err);
+        return;
+    }
+    stopStream(true);
+    currentStation = station;
+    nowPlaying.textContent = `Reconectando: ${station.name}…`;
+    setPlayerState("loading");
+    updatePlayButtons(false);
+    // Tela ligada: apagada, o Android pode congelar a página sem áudio.
+    if (window.RadioWakeLock) window.RadioWakeLock.request();
+    const delay = RECONNECT_DELAYS[Math.min(retry.attempt, RECONNECT_DELAYS.length - 1)];
+    retry.attempt++;
+    retryTimer = setTimeout(reconnectNow, delay);
+}
+
+// Também chamada quando a internet volta ou o app reaparece na tela.
+function reconnectNow() {
+    if (!retryTimer || !currentStation) return;
+    playStream(currentStation, { retrying: true });
+}
+
+function watchStall() {
+    clearTimeout(stallTimer);
+    if (!playingSince) return;
+    stallTimer = setTimeout(() => {
+        if (currentStation && playerBar.dataset.state === "loading") connectionLost(currentStation);
+    }, STALL_MS);
+}
+
+// Erro do <audio> com algo já tocando ou carregado. Faixa só reconecta em
+// erro de rede (código 2): arquivo com defeito precisa aparecer.
+function onAudioError() {
+    if (!currentStation || currentHls || streamSettling) return;
+    const network = !isTrack(currentStation) || (audioPlayer.error && audioPlayer.error.code === 2);
+    if (playingSince && network && playerBar.dataset.state !== "paused") connectionLost(currentStation);
+    else handlePlayError(currentStation, new Error("audio"));
+}
+
+// Rádio ao vivo não tem fim: se "acabou", a conexão caiu.
+function onAudioEnded() {
+    if (isTrack(currentStation)) onTrackEnded();
+    else if (currentStation && streamIsLive) connectionLost(currentStation);
+    else stopStream();
+}
+
 function handlePlayError(station, error) {
+    // Pausar antes de a faixa começar interrompe o play(): não é falha.
+    if (isTrack(station) && error && error.name === "AbortError") return;
     console.error("Erro ao tocar", station && station.name, error);
     let msg = `Não foi possível tocar "${station.name}".`;
     if (error && error.name === "NotAllowedError") {
@@ -232,7 +356,15 @@ async function reportTrackError(station, detail) {
 }
 
 function stopStream(silent) {
+    // Invalida o que ainda estiver carregando: sem isso, parar no meio fazia
+    // o player tentar a próxima URL e tocar com a tela em "parado".
+    playToken++;
     streamSettling = false;
+    clearTimeout(retryTimer);
+    clearTimeout(stallTimer);
+    retryTimer = stallTimer = 0;
+    playingSince = 0;
+    if (!silent) retry = null;
     if (window.radioData) window.radioData.endListeningSession();
     try {
         audioPlayer.pause();

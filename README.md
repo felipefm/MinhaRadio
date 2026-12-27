@@ -1,4 +1,4 @@
-# Rádio Player Online 📻 — v3.9.0
+# Rádio Player Online 📻 — v3.10.0
 
 No silêncio que por vezes nos cerca, a busca por uma melodia, uma voz ou uma
 notícia se faz presente. Este projeto nasce como um humilde portal para esse
@@ -67,6 +67,14 @@ criar ou renomear um arquivo, atualize o `index.html` **e** o `ASSETS` do
 | `events.js` | `wireEvents()`: liga os botões e eventos às funções. |
 | `main.js` | `initApp()`. |
 
+## Testes
+
+`node tests/rodar.js` abre o app de verdade no Edge/Chrome invisível, com
+áudio e rede simulados, e mostra o resultado no terminal. Precisa só do Node;
+não instala nada. Para ver no navegador: `node tests/rodar.js --abrir`. Rode
+antes de publicar. Um bug corrigido ganha um teste em `tests/testes.js`. A pasta
+não faz parte do app (não vai pro cache do `sw.js`).
+
 ## Onde ficam os dados
 
 Tudo local. As exceções são opcionais e descritas nas seções próprias: o
@@ -110,6 +118,20 @@ Estatísticas) cobre só o IndexedDB. Não há backup unificado.
   metadata ao JavaScript, e a API Radio Browser não fornece "now playing".
   O app pode mostrar isso (ver seção abaixo), mas requer um Worker à parte —
   não é algo que o app faça sozinho, sem configuração.
+
+## Reconexão automática
+
+Se algo que **já estava tocando** cair (túnel, troca de Wi-Fi pra 4G, servidor
+que derruba a conexão), o player mostra "Reconectando…" e tenta de novo em 1,
+2, 4, 8 e depois a cada 15 s, por até 5 minutos; quando a internet volta ou o
+app reaparece na tela, tenta na hora. 15 s sem receber áudio também contam
+como queda. Faixa da biblioteca volta no ponto em que estava (em "economizar
+dados" pode recomeçar, se o servidor não deixar pular na conversão).
+
+Rádio que nem chega a tocar não entra nisso: o aviso aparece na hora. Com a
+tela apagada, o Android pode congelar a página enquanto não há áudio — aí a
+reconexão só continua ao abrir o app. Fica em `js/player.js`
+(`connectionLost`, `scheduleReconnect`; tempos nas constantes `RECONNECT_*`).
 
 ## Plataforma-alvo: Android
 
@@ -271,16 +293,15 @@ Detalhes:
   entre IPv4 da rede local e IPv6 (`now using …`) e linhas
   `derp-11 does not know about peer`. Hipóteses: troca automática de banda
   2,4/5 GHz do modem e o modo `TS_USERSPACE=true` do container, que lida mal
-  com essas trocas. O buffer da próxima faixa (acima) reduz o efeito; ainda
-  não há proteção pra uma queda no meio da faixa atual. No momento do
+  com essas trocas. O buffer da próxima faixa (acima) reduz o efeito, e
+  uma queda no meio da faixa atual agora reconecta sozinha. No momento do
   travamento, rodar:
   ```bash
   sudo docker exec big-bear-tailscale tailscale status
   sudo docker logs --since 5m big-bear-tailscale 2>&1 | grep -iE "proxy|timed out|error|derp|now using"
   ```
   `relay` em vez de `direct`, ou muitas linhas `now using`/`derp`, confirmam
-  que é a conexão. Próximos passos possíveis, se continuar: detector de
-  travamento com reconexão visível na faixa atual, buffer de 2 faixas, e
+  que é a conexão. Próximos passos possíveis, se continuar: buffer de 2 faixas e
   tirar o modo `userspace` do Tailscale no servidor.
 
 ## Descanso de tela
@@ -363,6 +384,5 @@ compartilhar e adaptar, com atribuição e para uso não comercial.
 ## Ideias para próximas versões
 
 - Playlists do Jellyfin como presets do Modo Carro
-- Reconexão automática do stream em quedas de conexão (rádios e faixa atual da biblioteca)
 - Agregador de podcasts
 - Sincronização opcional de estatísticas entre dispositivos

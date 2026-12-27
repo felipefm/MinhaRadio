@@ -9,7 +9,7 @@ class RadioAnalytics {
         this.dbVersion = 1;
         this.db = null;
         this.currentSession = null;
-        this.sessionStartTime = null;
+        this.saveTimer = 0;
         this.isEnabled = true;
         
         this.init();
@@ -48,25 +48,39 @@ class RadioAnalytics {
         });
     }
 
+    // Lê e grava na mesma transação: duas atualizações ao mesmo tempo (fim da
+    // sessão + clique na mesma rádio) entram em fila em vez de uma apagar a outra.
+    updateStation(station, { clicks = 0, seconds = 0 }) {
+        return new Promise((resolve, reject) => {
+            const transaction = this.db.transaction(['analytics'], 'readwrite');
+            const store = transaction.objectStore('analytics');
+            const request = store.get(station.stationuuid);
+
+            request.onsuccess = () => {
+                const existing = request.result;
+                const now = new Date().toISOString();
+                store.put({
+                    stationId: station.stationuuid,
+                    name: station.name,
+                    url: station.url_resolved,
+                    clicks: (existing?.clicks || 0) + clicks,
+                    totalTime: (existing?.totalTime || 0) + seconds,
+                    lastPlayed: now,
+                    firstPlayed: existing?.firstPlayed || now
+                });
+            };
+            transaction.oncomplete = () => resolve();
+            transaction.onerror = () => reject(transaction.error);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
     // Registra um click na rádio
     async recordClick(station) {
         if (!this.isEnabled || !station) return;
-        
+
         try {
-            const stationId = station.stationuuid;
-            const existing = await this.getStationData(stationId);
-            
-            const data = {
-                stationId: stationId,
-                name: station.name,
-                url: station.url_resolved,
-                clicks: (existing?.clicks || 0) + 1,
-                totalTime: existing?.totalTime || 0,
-                lastPlayed: new Date().toISOString(),
-                firstPlayed: existing?.firstPlayed || new Date().toISOString()
-            };
-            
-            await this.saveStationData(data);
+            await this.updateStation(station, { clicks: 1 });
         } catch (error) {
             console.error('RadioAnalytics: Erro ao registrar click:', error);
         }
@@ -75,44 +89,36 @@ class RadioAnalytics {
     // Inicia sessão de escuta
     startListeningSession(station) {
         if (!this.isEnabled || !station) return;
-        
-        this.currentSession = {
-            stationId: station.stationuuid,
-            station: station,
-            startTime: Date.now()
-        };
-        this.sessionStartTime = Date.now();
+
+        this.endListeningSession();
+        this.currentSession = { station, savedAt: Date.now(), counted: false };
+        // Grava aos poucos: fechar o app não perde o que já foi ouvido.
+        this.saveTimer = setInterval(() => this.saveSession(), 30000);
+    }
+
+    // Soma o tempo ouvido desde a última gravação
+    async saveSession(session = this.currentSession) {
+        if (!this.isEnabled || !session) return;
+
+        const seconds = Math.floor((Date.now() - session.savedAt) / 1000);
+        // Só conta se ouviu por mais de 5 segundos
+        if (seconds < 1 || (!session.counted && seconds <= 5)) return;
+        session.savedAt += seconds * 1000;
+        session.counted = true;
+
+        try {
+            await this.updateStation(session.station, { seconds });
+        } catch (error) {
+            console.error('RadioAnalytics: Erro ao gravar tempo:', error);
+        }
     }
 
     // Finaliza sessão e registra tempo
     async endListeningSession() {
-        if (!this.isEnabled || !this.currentSession) return;
-        
-        try {
-            const sessionDuration = Math.floor((Date.now() - this.sessionStartTime) / 1000); // em segundos
-            
-            if (sessionDuration > 5) { // Só conta se ouviu por mais de 5 segundos
-                const stationId = this.currentSession.stationId;
-                const existing = await this.getStationData(stationId);
-                
-                const data = {
-                    stationId: stationId,
-                    name: this.currentSession.station.name,
-                    url: this.currentSession.station.url_resolved,
-                    clicks: existing?.clicks || 0,
-                    totalTime: (existing?.totalTime || 0) + sessionDuration,
-                    lastPlayed: new Date().toISOString(),
-                    firstPlayed: existing?.firstPlayed || new Date().toISOString()
-                };
-                
-                await this.saveStationData(data);
-            }
-        } catch (error) {
-            console.error('RadioAnalytics: Erro ao finalizar sessão:', error);
-        } finally {
-            this.currentSession = null;
-            this.sessionStartTime = null;
-        }
+        const session = this.currentSession;
+        clearInterval(this.saveTimer);
+        this.currentSession = null;
+        await this.saveSession(session);
     }
 
     async getStationData(stationId) {
@@ -229,12 +235,16 @@ class RadioAnalytics {
 
     // Desabilita/habilita o módulo
     setEnabled(enabled) {
+        if (!enabled) this.endListeningSession();
         this.isEnabled = enabled;
-        if (!enabled && this.currentSession) {
-            this.endListeningSession();
-        }
     }
 }
 
 // Instância global
 window.radioData = new RadioAnalytics();
+
+// App fechado ou em segundo plano (o Android pode encerrá-lo sem avisar).
+window.addEventListener('pagehide', () => window.radioData.saveSession());
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') window.radioData.saveSession();
+});

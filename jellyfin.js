@@ -1,7 +1,7 @@
 /* ============================================================
    Minha biblioteca — cliente do Jellyfin
    Isolado do app: só fala com o servidor (login, listagens, URLs de
-   áudio e de capa). Fila, player e telas ficam no app.js.
+   áudio e de capa). Fila, player e telas ficam em js/.
    Expõe `window.Jellyfin`.
 
    O servidor precisa estar em HTTPS (página HTTPS não carrega HTTP) —
