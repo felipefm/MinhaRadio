@@ -8,18 +8,27 @@
 
     let wakeLock = null;
     let wanted = false;
+    let pending = false; // pedido em andamento: um segundo criaria uma trava órfã
 
     async function request() {
         wanted = true;
-        if (!("wakeLock" in navigator) || wakeLock) return;
+        if (!("wakeLock" in navigator) || wakeLock || pending) return;
+        pending = true;
         try {
-            wakeLock = await navigator.wakeLock.request("screen");
-            wakeLock.addEventListener("release", () => {
-                wakeLock = null;
+            const lock = await navigator.wakeLock.request("screen");
+            if (!wanted) {
+                // Parou enquanto o pedido estava no ar.
+                lock.release().catch(() => {});
+                return;
+            }
+            wakeLock = lock;
+            lock.addEventListener("release", () => {
+                if (wakeLock === lock) wakeLock = null;
             });
         } catch (err) {
-            wakeLock = null;
             console.warn("Wake Lock indisponível:", err && err.message);
+        } finally {
+            pending = false;
         }
     }
 

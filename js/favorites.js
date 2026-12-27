@@ -18,7 +18,8 @@ function loadFavorites() {
         favorites = raw.length ? { Geral: raw } : {};
         persistFavorites();
     } else if (raw && typeof raw === "object") {
-        favorites = raw;
+        // Só categorias de verdade: um dado estranho aqui impedia o app de abrir.
+        favorites = Object.fromEntries(Object.entries(raw).filter(([, list]) => Array.isArray(list)));
     } else {
         favorites = {};
     }
@@ -29,6 +30,16 @@ function loadFavorites() {
         categoryOrder = [];
     }
     if (!Array.isArray(categoryOrder)) categoryOrder = [];
+}
+
+// Arquivo importado: { categoria: [estações] }. Qualquer outra coisa (como o
+// arquivo de estatísticas) é recusada com um erro, sem tocar nos favoritos.
+function checkFavoritesFile(data) {
+    const lists = data && typeof data === "object" && !Array.isArray(data) ? Object.values(data) : [];
+    const valid =
+        lists.length &&
+        lists.every((list) => Array.isArray(list) && list.every((s) => s && s.stationuuid && s.url_resolved));
+    if (!valid) throw new Error("este arquivo não é de favoritos.");
 }
 
 function syncCategoryOrder() {

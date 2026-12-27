@@ -136,13 +136,13 @@ function wireMediaSession() {
         // Faixa da biblioteca: pausa e retoma de onde parou.
         play: () => {
             if (isTrack(currentStation)) {
-                audioPlayer.play().catch((err) => handlePlayError(currentStation, err));
+                if (audioPlayer.paused) toggleTrackPause();
                 return;
             }
             const st = currentStation || lastStation;
             if (st) playStream(st);
         },
-        pause: () => (isTrack(currentStation) ? audioPlayer.pause() : stopStream()),
+        pause: () => (isTrack(currentStation) && !retryTimer ? audioPlayer.pause() : stopStream()),
         stop: () => stopStream(),
         nexttrack: () => (isTrack(currentStation) ? queueStep(1) : mediaStep(1)),
         previoustrack: () => (isTrack(currentStation) ? queuePrev() : mediaStep(-1)),

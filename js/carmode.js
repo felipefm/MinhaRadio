@@ -20,6 +20,10 @@ function updateCarModeUI() {
     if (currentStation) {
         carStationName.textContent = currentStation.name || "Sem nome";
         carStationSub.textContent = playerSubtitle(currentStation) || "";
+    } else if (lastStation) {
+        // Parado: o ▶ retoma a última.
+        carStationName.textContent = lastStation.name || "Sem nome";
+        carStationSub.textContent = playerSubtitle(lastStation) || "";
     } else {
         carStationName.textContent = "Nenhuma rádio selecionada";
         carStationSub.textContent = "Toque em um preset abaixo";
@@ -28,7 +32,7 @@ function updateCarModeUI() {
     const live = track ? "Biblioteca" : "Ao vivo";
     carStatusLabel.textContent =
         state === "playing" ? live : state === "loading" ? "Carregando…" : state === "paused" ? "Pausado" : "Parado";
-    carPlayButton.disabled = !currentStation;
+    carPlayButton.disabled = !currentStation && !lastStation;
     // Faixa: o botão grande pausa/retoma; rádio: para/reconecta.
     const glyph = isBusy ? (track ? "❚❚" : "■") : "▶";
     carPlayButton.textContent = glyph;

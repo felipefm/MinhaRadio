@@ -10,7 +10,6 @@
     <link rel="icon" href="icons/icon-192x192.png">
     <link rel="apple-touch-icon" href="icons/icon-192x192.png">
     <meta name="theme-color" content="#0f172a"/>
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js"></script>
     <script src="radioData.js" defer></script>
 </head>
 <body>
@@ -65,7 +64,9 @@
 
             <!-- TOP -->
             <section class="card">
-                <h2 class="card__title"><span class="card__icon" aria-hidden="true">🏆</span> Top mais ouvidas</h2>
+                <h2 class="card__title"><span class="card__icon" aria-hidden="true">🏆</span> Top mais ouvidas
+                    <button id="topEditButton" class="top-edit" type="button" hidden>✎</button>
+                </h2>
                 <div id="topRadiosButtons" class="top-radios"></div>
             </section>
 
@@ -360,7 +361,7 @@
                 <details class="setting setting--about">
                     <summary>Sobre o projeto</summary>
                     <div class="about-content">
-                        <h3>📻 Rádio Player Online <span class="about-version">v3.9.0</span></h3>
+                        <h3>📻 Rádio Player Online <span class="about-version">v3.10.0</span></h3>
                         <p>Um player de rádio web para descobrir, tocar e organizar estações de rádio de todo o mundo. Funciona offline como app instalável (PWA).</p>
                         <h4>Recursos</h4>
                         <ul>
@@ -389,7 +390,7 @@
         </div>
     </div>
 
-    <div id="toastNotification" class="toast"><span id="toastMessage"></span></div>
+    <div id="toastNotification" class="toast"><span id="toastMessage"></span><button id="toastAction" class="toast__action" type="button" hidden></button></div>
     <div id="modalRoot"></div>
 
     <script src="wakeLock.js" defer></script>

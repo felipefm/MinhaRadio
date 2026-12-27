@@ -332,7 +332,9 @@ function onTrackEnded() {
 }
 
 function toggleTrackPause() {
-    if (audioPlayer.paused) audioPlayer.play().catch((err) => handlePlayError(currentStation, err));
+    // Esperando pra reconectar: tocar no botão tenta na hora.
+    if (retryTimer) reconnectNow();
+    else if (audioPlayer.paused) audioPlayer.play().catch((err) => handlePlayError(currentStation, err));
     else audioPlayer.pause();
 }
 

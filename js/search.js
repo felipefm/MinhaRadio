@@ -35,6 +35,8 @@ function setFiltersOpen(open) {
     toggleFiltersButton.setAttribute("aria-expanded", String(open));
 }
 
+const SEARCH_TIMEOUT = 6000; // servidor que não responde nesse tempo: vai pro próximo
+
 async function searchStations() {
     const term = searchInput.value.trim();
     const f = readFilters();
@@ -47,7 +49,7 @@ async function searchStations() {
     emptyState(searchResults, "Buscando…");
 
     if (searchAbort) searchAbort.abort();
-    searchAbort = new AbortController();
+    const search = (searchAbort = new AbortController());
 
     const params = new URLSearchParams({
         limit: "40",
@@ -61,10 +63,14 @@ async function searchStations() {
     if (f.language) params.set("language", f.language.toLowerCase());
 
     for (let i = 0; i < API_URLS.length; i++) {
+        const attempt = new AbortController();
+        const cancel = () => attempt.abort();
+        search.signal.addEventListener("abort", cancel);
+        const timer = setTimeout(cancel, SEARCH_TIMEOUT);
         try {
             const res = await fetch(`${API_URLS[i]}?${params.toString()}`, {
                 headers: { Accept: "application/json" },
-                signal: searchAbort.signal
+                signal: attempt.signal
             });
             if (!res.ok) throw new Error("HTTP " + res.status);
             const stations = await res.json();
@@ -72,11 +78,14 @@ async function searchStations() {
             renderSearchResults(stations);
             return;
         } catch (err) {
-            if (err.name === "AbortError") return;
+            if (search.signal.aborted) return; // outra busca começou
             if (i === API_URLS.length - 1) {
                 emptyState(searchResults, "Não foi possível buscar agora. Verifique a conexão e tente de novo.");
-                showToast("Falha na busca: " + err.message, 4000);
+                showToast("Falha na busca: " + (err.name === "AbortError" ? "servidor sem resposta" : err.message), 4000);
             }
+        } finally {
+            clearTimeout(timer);
+            search.signal.removeEventListener("abort", cancel);
         }
     }
 }

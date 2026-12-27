@@ -11,7 +11,7 @@
    2. Cole todo este arquivo como o código do Worker e publique.
    3. Ajuste ALLOWED_ORIGINS abaixo para o(s) domínio(s) reais do app.
    4. Copie a URL do Worker (ex.: https://nowplaying.SEUSUBDOMINIO.workers.dev)
-      e cole em NOWPLAYING_WORKER_URL no topo do app.js.
+      e cole em NOWPLAYING_WORKER_URL no js/core.js.
 
    Uso: GET <worker>/?url=<stream_url_codificada>
    ============================================================ */
@@ -39,6 +39,15 @@ function json(data, status, origin) {
         status,
         headers: { "Content-Type": "application/json", ...corsHeaders(origin) }
     });
+}
+
+// Cada rádio manda de um jeito: UTF-8 ou, nas mais antigas, Latin-1.
+function decodeMeta(bytes) {
+    try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch (_) {
+        return new TextDecoder("windows-1252").decode(bytes);
+    }
 }
 
 async function readIcyMetadata(streamUrl, signal) {
@@ -89,9 +98,10 @@ async function readIcyMetadata(streamUrl, signal) {
 
     reader.cancel().catch(() => {});
 
-    const text = new TextDecoder("utf-8").decode(buf.slice(metaStart, metaStart + metaLen));
-    const titleMatch = /StreamTitle='([^']*)'/.exec(text);
-    const urlMatch = /StreamUrl='([^']*)'/.exec(text);
+    const text = decodeMeta(buf.slice(metaStart, metaStart + metaLen));
+    // O valor termina em "';" — um apóstrofo sozinho faz parte do nome (Don't).
+    const titleMatch = /StreamTitle='(.*?)'(?:;|\0|$)/s.exec(text);
+    const urlMatch = /StreamUrl='(.*?)'(?:;|\0|$)/s.exec(text);
     const raw = titleMatch ? titleMatch[1].trim() : "";
     const art = urlMatch && /\.(jpe?g|png|webp|gif)(\?|$)/i.test(urlMatch[1]) ? urlMatch[1] : null;
 

@@ -54,7 +54,7 @@ async function showAnalytics(type) {
         const data =
             type === "clicks"
                 ? await window.radioData.getTopByClicks(15)
-                : await window.radioData.getTopByTime(15);
+                : await window.radioData.getTopByTime(15, { includeHidden: true });
         if (!data.length) {
             emptyState(analyticsResults, "Sem dados ainda. Ouça algumas rádios!");
             return;
@@ -84,35 +84,78 @@ async function showAnalytics(type) {
 async function updateTopRadios() {
     if (!window.radioData || !topRadiosButtons) return;
     try {
-        const top = await window.radioData.getTopByTime(8);
-        if (!top.length) {
-            emptyState(topRadiosButtons, "Nenhuma rádio ouvida ainda.");
-            return;
-        }
-        topRadiosButtons.innerHTML = "";
-        top.forEach((r, i) => {
-            const b = document.createElement("button");
-            b.type = "button";
-            b.className = "top-radio-btn";
-            b.dataset.stationuuid = r.stationId;
-            b.textContent = `${i + 1}. ${r.name.length > 22 ? r.name.slice(0, 22) + "…" : r.name}`;
-            b.title = `${r.name} · ${window.radioData.formatTime(r.totalTime || 0)}`;
-            b.addEventListener("click", () =>
-                playStream({
-                    stationuuid: r.stationId,
-                    name: r.name,
-                    url_resolved: r.url,
-                    favicon: "",
-                    country: "",
-                    codec: "",
-                    bitrate: ""
-                })
-            );
-            topRadiosButtons.appendChild(b);
-        });
-        markPlayingItems();
+        topRadios = await window.radioData.getTopByTime(8);
+        renderTopRadios();
     } catch (_) {
+        topRadios = [];
+        topEditButton.hidden = true;
         emptyState(topRadiosButtons, "Erro ao carregar.");
     }
 }
 
+function renderTopRadios() {
+    if (!topRadios.length) topEditing = false;
+    topEditButton.hidden = !topRadios.length;
+    topEditButton.textContent = topEditing ? "Pronto" : "✎";
+    topEditButton.classList.toggle("is-active", topEditing);
+    topEditButton.setAttribute("aria-label", topEditing ? "Concluir edição do Top" : "Editar o Top");
+    topRadiosButtons.classList.toggle("is-editing", topEditing);
+
+    if (!topRadios.length) {
+        emptyState(topRadiosButtons, "Nenhuma rádio ouvida ainda.");
+        return;
+    }
+    topRadiosButtons.innerHTML = "";
+    topRadios.forEach((r, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "top-radio-btn";
+        b.dataset.stationuuid = r.stationId;
+        b.textContent = `${i + 1}. ${r.name.length > 22 ? r.name.slice(0, 22) + "…" : r.name}`;
+        b.title = `${r.name} · ${window.radioData.formatTime(r.totalTime || 0)}`;
+        if (topEditing) b.setAttribute("aria-label", `Tirar ${r.name} do Top`);
+        b.addEventListener("click", () => {
+            if (topEditing) {
+                hideFromTop(r.stationId, r.name);
+                return;
+            }
+            playStream({
+                stationuuid: r.stationId,
+                name: r.name,
+                url_resolved: r.url,
+                favicon: "",
+                country: "",
+                codec: "",
+                bitrate: ""
+            });
+        });
+        topRadiosButtons.appendChild(b);
+    });
+    markPlayingItems();
+}
+
+function setTopEditing(on) {
+    topEditing = on;
+    renderTopRadios();
+}
+
+// Tira do Top e dos presets do Modo Carro, sem apagar das estatísticas.
+async function hideFromTop(stationId, name) {
+    if (!(await saveTopHidden(stationId, true))) return;
+    showToast(`"${name}" saiu do Top.`, 6000, {
+        label: "Desfazer",
+        onClick: () => saveTopHidden(stationId, false)
+    });
+}
+
+async function saveTopHidden(stationId, hidden) {
+    try {
+        await window.radioData.setHiddenFromTop(stationId, hidden);
+    } catch (err) {
+        console.error("Top:", err);
+        showToast("Não foi possível alterar o Top.");
+        return false;
+    }
+    await Promise.all([updateTopRadios(), loadCarPresets()]);
+    return true;
+}

@@ -53,7 +53,7 @@
     --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.18);
 
     --player-h: 66px;
-    /* --player-live: altura real do player, medida pelo app.js */
+    /* --player-live: altura real do player, medida por js/mediasession.js */
     --player-space: var(--player-live, calc(var(--player-h) + env(safe-area-inset-bottom)));
     --maxw: 720px;
     --tap: 44px;
@@ -598,6 +598,24 @@ select.input { cursor: pointer; -webkit-appearance: auto; appearance: auto; }
 .top-radio-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
 .top-radio-btn.is-active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .top-radios .empty-state { flex: 1; }
+/* ✎ discreto; ligado, cada rádio ganha um × e tocar nela tira da lista. */
+.top-edit {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: -8px -8px -8px auto;
+    min-width: var(--tap);
+    min-height: var(--tap);
+    padding: 0 var(--sp-2);
+    border: none;
+    background: none;
+    color: var(--text-faint);
+    font: inherit;
+    font-size: var(--fs-md);
+    font-weight: 500;
+    cursor: pointer;
+}
+.top-edit.is-active { color: var(--accent); font-size: var(--fs-sm); font-weight: 600; }
+.top-radios.is-editing .top-radio-btn::after { content: "×"; margin-left: var(--sp-2); color: var(--danger); font-size: 1.2em; line-height: 1; }
 
 /* ---------- Install CTA ---------- */
 .install-cta { display: flex; justify-content: center; }
@@ -856,6 +874,22 @@ select.input { cursor: pointer; -webkit-appearance: auto; appearance: auto; }
     visibility: hidden;
     transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s;
 }
+.toast--action { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); text-align: left; width: max-content; }
+.toast__action {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: none;
+    margin: -8px -8px -8px 0;
+    min-height: var(--tap);
+    padding: 0 var(--sp-2);
+    border: none;
+    background: none;
+    color: #38bdf8; /* o aviso é escuro no tema claro… */
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+body.dark-theme .toast__action { color: #036aa1; } /* …e claro no escuro */
 .toast.show {
     opacity: 1;
     visibility: visible;
@@ -1165,7 +1199,7 @@ select.input { cursor: pointer; -webkit-appearance: auto; appearance: auto; }
 .station-favicon-ph.is-number { font-size: var(--fs-sm); font-weight: 700; color: var(--text-muted); }
 
 /* Barra de tempo arrastável (player e Modo Carro). O preenchimento vem
-   de --seek-pct, que o app.js atualiza. */
+   de --seek-pct, que o js/mediasession.js atualiza. */
 .seek {
     -webkit-appearance: none;
     appearance: none;

@@ -1,8 +1,8 @@
-/* Service Worker — Rádio Player Online v3.9.0
+/* Service Worker — Rádio Player Online v3.10.0
    Caminhos relativos: funciona em qualquer subpasta / repositório. */
 // Ao subir a versão, atualize também o .about-version no index.html e o
 // título do README.md.
-const CACHE_NAME = 'radio-player-v3.9.0';
+const CACHE_NAME = 'radio-player-v3.10.0';
 
 const ASSETS = [
     './',
